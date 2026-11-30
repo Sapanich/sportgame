@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" style="font-size: 16px;">
+<html lang="th" style="font-size: 17.5px;">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,9 +14,10 @@
       font-family: 'Prompt', 'Inter', sans-serif;
       background-color: #f8fafc;
       color: #0f172a;
+      line-height: 1.55;
     }
     .glass-card {
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(10px);
       border: 1px solid #e2e8f0;
       box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
@@ -58,15 +59,11 @@
           <option value="">ปีการศึกษา...</option>
         </select>
 
-        <!-- ปรับขนาดตัวอักษร 5 ระดับ -->
-        <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700" title="ปรับขนาดตัวอักษรทั้งระบบ 5 ระดับ">
-          <span class="text-xs text-slate-400 px-1.5">ก</span>
-          <button onclick="setFontLevel(1)" data-font-lvl="1" class="font-lvl-btn w-6 h-6 text-xs rounded font-semibold hover:bg-slate-700">1</button>
-          <button onclick="setFontLevel(2)" data-font-lvl="2" class="font-lvl-btn w-6 h-6 text-xs rounded font-semibold hover:bg-slate-700">2</button>
-          <button onclick="setFontLevel(3)" data-font-lvl="3" class="font-lvl-btn w-6 h-6 text-xs rounded font-semibold hover:bg-slate-700">3</button>
-          <button onclick="setFontLevel(4)" data-font-lvl="4" class="font-lvl-btn w-6 h-6 text-xs rounded font-semibold hover:bg-slate-700">4</button>
-          <button onclick="setFontLevel(5)" data-font-lvl="5" class="font-lvl-btn w-6 h-6 text-xs rounded font-semibold hover:bg-slate-700">5</button>
-          <span class="text-sm font-bold text-slate-300 px-1.5">ก+</span>
+        <!-- ปรับขนาดตัวอักษร 3 ระดับ (เล็ก / กลาง / ใหญ่) -->
+        <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700" title="ปรับขนาดตัวอักษรทั้งระบบ">
+          <button onclick="setFontLevel('small')" data-font-lvl="small" class="font-lvl-btn px-2.5 py-1 text-xs rounded font-semibold hover:bg-slate-700 transition">เล็ก</button>
+          <button onclick="setFontLevel('medium')" data-font-lvl="medium" class="font-lvl-btn px-2.5 py-1 text-xs rounded font-semibold hover:bg-slate-700 transition">กลาง</button>
+          <button onclick="setFontLevel('large')" data-font-lvl="large" class="font-lvl-btn px-2.5 py-1 text-xs rounded font-semibold hover:bg-slate-700 transition">ใหญ่</button>
         </div>
 
         <button onclick="fetchState(true)" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 transition" title="ซิงค์ข้อมูลทันที">
@@ -127,18 +124,19 @@
         <div id="leaderboardContainer" class="space-y-3"></div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="glass-card rounded-2xl p-5">
+      <!-- แสดงผลคอลัมน์เดียวบนมือถือ และ 2 คอลัมน์บนหน้าจอใหญ่ (xl) เพื่อไม่ให้การ์ดบีบแคบ -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-4 sm:p-5">
           <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span> กำลังแข่งขัน / คู่ถัดไป
           </h3>
-          <div id="upcomingMatchesList" class="space-y-3"></div>
+          <div id="upcomingMatchesList" class="space-y-3.5"></div>
         </div>
-        <div class="glass-card rounded-2xl p-5">
+        <div class="glass-card rounded-2xl p-4 sm:p-5">
           <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
             <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i> ผลการแข่งขันล่าสุด
           </h3>
-          <div id="recentResultsList" class="space-y-3"></div>
+          <div id="recentResultsList" class="space-y-3.5"></div>
         </div>
       </div>
     </section>
@@ -340,6 +338,7 @@
   <script>
     // ใส่ Web App URL จาก Google Apps Script ที่ Deploy แล้วตรงนี้
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwqqZ2jtbIQm_wchphx0HvKr4IWPzuJb2q-FaXsIJtzqEFm2mXEoaEh-2AtMo09QeND/exec';
+    const CACHE_STORAGE_KEY = 'sportg_state_cache_v1';
 
     let GAS_URL = localStorage.getItem('sportg_gas_url') || DEFAULT_GAS_URL;
     let APP_STATE = null;
@@ -354,7 +353,6 @@
     const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
-    // แปลงวันที่ YYYY-MM-DD เป็น วัน เดือน ปี พ.ศ. (เช่น 21 ธ.ค. 2569)
     function formatThaiDate(dateStr, fullMonth = false) {
       if (!dateStr) return '-';
       const clean = String(dateStr).split('T')[0].trim();
@@ -377,7 +375,6 @@
       return `${parts[2]}/${parts[1]}/${yearBE}`;
     }
 
-    // จัดรูปแบบเวลา 24 ชั่วโมง (HH:mm)
     function formatTime24(timeVal) {
       if (!timeVal) return '--:--';
       const str = String(timeVal).trim().replace(/^'/, '');
@@ -440,24 +437,47 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
-      const savedFontLvl = Number(localStorage.getItem('sportg_font_level') || 3);
+      const savedFontLvl = localStorage.getItem('sportg_font_level_v2') || 'medium';
       setFontLevel(savedFontLvl);
       updateAuthUI();
       lucide.createIcons();
 
       if (GAS_URL.includes('YOUR_SCRIPT_DEPLOYMENT_ID')) {
         promptSetupGasUrl();
-      } else {
-        fetchState(true);
+        return;
       }
+
+      // แสดงผลจาก Cache ทันทีที่เปิดหน้าเว็บ (0.05 วินาที) ไม่ต้องรอหมุนโหลด
+      try {
+        const cachedRaw = localStorage.getItem(CACHE_STORAGE_KEY);
+        if (cachedRaw) {
+          const cachedState = JSON.parse(cachedRaw);
+          if (cachedState && cachedState.settings) {
+            APP_STATE = cachedState;
+            CURRENT_HASH = cachedState.version_hash || '';
+            SELECTED_YEAR_ID = cachedState.active_year_id || '';
+            renderAll();
+          }
+        }
+      } catch (e) {}
+
+      // ซิงค์ข้อมูลล่าสุดจาก Google Sheet ตามหลังทันที
+      fetchState(!APP_STATE);
     });
 
+    // ปรับขนาดตัวอักษรทั้งระบบ 3 ระดับ (ใหญ่ขึ้นกว่าเดิมให้อ่านง่ายชัดเจน)
     function setFontLevel(level) {
-      const sizes = { 1: '13px', 2: '14.5px', 3: '16px', 4: '18px', 5: '20px' };
-      document.documentElement.style.fontSize = sizes[level] || '16px';
-      localStorage.setItem('sportg_font_level', level);
+      const sizes = {
+        small: '15.5px',
+        medium: '17.5px',
+        large: '20px'
+      };
+      const targetKey = sizes[level] ? level : 'medium';
+      document.documentElement.style.fontSize = sizes[targetKey];
+      localStorage.setItem('sportg_font_level_v2', targetKey);
+
       document.querySelectorAll('.font-lvl-btn').forEach(btn => {
-        const isActive = Number(btn.dataset.fontLvl) === level;
+        const isActive = btn.dataset.fontLvl === targetKey;
         btn.classList.toggle('bg-blue-600', isActive);
         btn.classList.toggle('text-white', isActive);
       });
@@ -486,7 +506,7 @@
       if (syncIcon) syncIcon.classList.add('animate-spin');
       try {
         const url = `${GAS_URL}?action=get_state${SELECTED_YEAR_ID ? '&year_id=' + SELECTED_YEAR_ID : ''}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         const json = await res.json();
         if (json.status === 'success') {
           const newData = json.data;
@@ -494,6 +514,9 @@
             APP_STATE = newData;
             CURRENT_HASH = newData.version_hash;
             if (!SELECTED_YEAR_ID) SELECTED_YEAR_ID = newData.active_year_id;
+            try {
+              localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(newData));
+            } catch (e) {}
             renderAll();
           }
           document.getElementById('lastSyncText').textContent = new Date().toLocaleTimeString('th-TH', { hour12: false }) + ' น.';
@@ -602,7 +625,6 @@
         const pct = Math.round((pts / maxPts) * 100);
         let rankBadgeHtml = '';
 
-        // แสดงไอคอนและป้ายอันดับเฉพาะสีที่มีคะแนนรวมมากกว่า 0 เท่านั้น
         if (pts > 0) {
           const prev = idx > 0 ? leaderboard[idx - 1] : null;
           const isTiedWithPrev = prev &&
@@ -655,59 +677,72 @@
         `;
       }).join('');
 
-      const upcoming = schedules.filter(s => s.status !== 'COMPLETED').slice(0, 5);
+      const upcoming = schedules.filter(s => s.status !== 'COMPLETED').slice(0, 6);
       document.getElementById('upcomingMatchesList').innerHTML = upcoming.length
         ? upcoming.map(sc => renderMatchCardCompact(sc)).join('')
         : '<p class="text-sm text-slate-400 py-4 text-center">ไม่มีรายการที่รอแข่งขัน</p>';
 
-      const recent = [...results].reverse().slice(0, 5);
+      const recent = [...results].reverse().slice(0, 6);
       document.getElementById('recentResultsList').innerHTML = recent.length
         ? recent.map(r => renderResultCardCompact(r)).join('')
         : '<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีผลการแข่งขันที่บันทึก</p>';
     }
 
+    // ปรับการ์ดคู่แข่งขันให้แสดงผลแบบคอลัมน์เดียวบนมือถือ จัดลำดับชัดเจน อ่านง่าย ไม่บีบเบียด
     function renderMatchCardCompact(sc) {
       const sport = getSportById(sc.sport_id);
       const pIds = safeJson(sc.participants_json, []);
       const badge = sc.status === 'LIVE'
-        ? '<span class="px-2 py-0.5 text-xs font-bold rounded bg-rose-100 text-rose-700">LIVE</span>'
-        : '<span class="px-2 py-0.5 text-xs font-semibold rounded bg-blue-50 text-blue-700">รอแข่ง</span>';
+        ? '<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-rose-100 text-rose-700 shrink-0">LIVE</span>'
+        : '<span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 shrink-0">รอแข่ง</span>';
+
       return `
-        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
-          <div>
-            <div class="flex items-center gap-2">
-              ${badge}
-              <span class="font-bold text-sm text-slate-900">${sport ? sport.sport_name : sc.sport_id}</span>
-              <span class="text-xs text-slate-500">(${sc.round_name})</span>
-            </div>
-            <div class="flex flex-wrap gap-1.5 mt-1.5">${renderColorPills(pIds)}</div>
+        <div class="p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-2.5">
+          <!-- แถวที่ 1: สถานะ + ชื่อกีฬา + รอบแข่งขัน (ไม่บีบตกบรรทัดเป็นคำสั้นๆ) -->
+          <div class="flex flex-wrap items-center gap-2">
+            ${badge}
+            <span class="font-bold text-base text-slate-900">${sport ? sport.sport_name : sc.sport_id}</span>
+            <span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">${sc.round_name}</span>
           </div>
-          <div class="text-right text-xs text-slate-600 shrink-0">
-            <div class="font-semibold">${formatThaiDate(sc.match_date)}</div>
-            <div>${formatTime24(sc.start_time)} น. • ${sc.venue}</div>
+
+          <!-- แถวที่ 2: คู่แข่งขัน / ทีมวาง -->
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            ${renderColorPills(pIds)}
+          </div>
+
+          <!-- แถวที่ 3: หมายเหตุ (ถ้ามี) -->
+          ${sc.notes ? `
+            <div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+              📝 ${sc.notes}
+            </div>
+          ` : ''}
+
+          <!-- แถวที่ 4: วัน เวลา และสนามแข่งขัน เต็มความกว้างด้านล่าง -->
+          <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span class="font-semibold text-slate-800">📅 ${formatThaiDate(sc.match_date)} • ⏰ ${formatTime24(sc.start_time)} น.</span>
+            <span class="text-slate-600">📍 สนาม: ${sc.venue}</span>
           </div>
         </div>
       `;
     }
 
-    // 1) แสดงหมายเหตุในการ์ดสรุปผลการแข่งขัน (หน้าแรก และ หน้ารายงาน)
     function renderResultCardCompact(res) {
       const sport = getSportById(res.sport_id);
       const sc = APP_STATE.schedules.find(s => s.schedule_id === res.schedule_id);
       const rankings = safeJson(res.rankings_json, []);
       return `
-        <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40">
-          <div class="flex items-center justify-between text-sm font-bold text-slate-900 mb-1.5">
+        <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-base font-bold text-slate-900">
             <span>${sport ? sport.sport_name : res.sport_id} <span class="text-xs font-normal text-slate-500">(${sc ? sc.round_name : ''})</span></span>
-            <span class="text-xs text-emerald-700">บันทึกผลแล้ว</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">บันทึกผลแล้ว</span>
           </div>
-          <div class="space-y-1">
+          <div class="space-y-1.5">
             ${rankings.map(rk => {
               const col = getColorById(rk.color_id);
               return `
-                <div class="flex items-center justify-between text-xs bg-white px-2.5 py-1 rounded border border-slate-100">
-                  <span class="flex items-center gap-1.5 font-semibold">
-                    <span class="w-2.5 h-2.5 rounded-full" style="background:${col ? col.hex_code : '#999'}"></span>
+                <div class="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-100">
+                  <span class="flex items-center gap-2 font-semibold">
+                    <span class="w-3 h-3 rounded-full shrink-0" style="background:${col ? col.hex_code : '#999'}"></span>
                     อันดับ ${rk.rank}: ${col ? (col.color_name || rk.color_id) : rk.color_id}
                   </span>
                   <span class="font-mono font-bold text-slate-800">${rk.score_display || ''}</span>
@@ -716,7 +751,7 @@
             }).join('')}
           </div>
           ${res.notes ? `
-            <div class="mt-2 text-xs text-slate-700 bg-amber-50 border border-amber-200/80 px-2.5 py-1.5 rounded-lg">
+            <div class="text-xs text-slate-700 bg-amber-50 border border-amber-200/80 px-3 py-2 rounded-lg leading-relaxed">
               <span class="font-semibold text-amber-900">📝 หมายเหตุ:</span> ${res.notes}
             </div>
           ` : ''}
@@ -758,29 +793,29 @@
         const sport = getSportById(sc.sport_id);
         const pIds = safeJson(sc.participants_json, []);
         const statusMap = {
-          SCHEDULED: '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">รอแข่งขัน</span>',
-          LIVE: '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 animate-pulse">กำลังแข่งขัน</span>',
-          COMPLETED: '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">เสร็จสิ้น</span>'
+          SCHEDULED: '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">รอแข่งขัน</span>',
+          LIVE: '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 animate-pulse">กำลังแข่งขัน</span>',
+          COMPLETED: '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">เสร็จสิ้น</span>'
         };
         return `
-          <div class="glass-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-            <div class="space-y-1">
+          <div class="glass-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-white">คู่ที่ ${idx + 1}</span>
                 ${statusMap[sc.status] || sc.status}
                 <span class="font-bold text-base text-slate-900">${sport ? sport.sport_name : sc.sport_id}</span>
                 <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-medium">${sc.round_name}</span>
               </div>
-              <div class="flex flex-wrap items-center gap-2 pt-1">${renderColorPills(pIds)}</div>
+              <div class="flex flex-wrap items-center gap-2">${renderColorPills(pIds)}</div>
             </div>
-            <div class="flex items-center gap-4">
-              <div class="text-right text-sm">
+            <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <div class="text-left sm:text-right text-xs">
                 <div class="font-semibold text-slate-800">📅 ${formatThaiDate(sc.match_date)} | ⏰ ${formatTime24(sc.start_time)} - ${formatTime24(sc.end_time)} น.</div>
-                <div class="text-xs text-slate-500">📍 สนาม: ${sc.venue}</div>
+                <div class="text-slate-500 mt-0.5">📍 สนาม: ${sc.venue}</div>
               </div>
               ${canEdit ? `
-                <div class="flex gap-1">
-                  <button onclick="openScheduleModal('${sc.schedule_id}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="แก้ไขตาราง/เปลี่ยนทีมวางเป็นสีจริง"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                <div class="flex gap-1 shrink-0">
+                  <button onclick="openScheduleModal('${sc.schedule_id}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="แก้ไขตาราง"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
                   <button onclick="deleteRecord('schedule','schedule_id','${sc.schedule_id}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-lg" title="ลบรายการ"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
               ` : ''}
@@ -792,7 +827,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // TAB 3: SCORE RECORDING (รองรับทั้งสีจริง และแปลงทีมวาง TBD เป็นสีจริง)
+    // TAB 3: SCORE RECORDING
     // -------------------------------------------------------------------------
     function renderScoringMatchList() {
       const q = (document.getElementById('scoreSearchInput')?.value || '').toLowerCase().trim();
@@ -834,7 +869,6 @@
       }).join('') || '<p class="text-sm text-slate-400 text-center py-6">ไม่มีรายการที่ได้รับมอบหมาย</p>';
     }
 
-    // 2) ฟอร์มบันทึกผลการแข่งขัน (เพิ่มช่องกรอกหมายเหตุ)
     function loadScoreForm(scheduleId) {
       const sc = APP_STATE.schedules.find(s => s.schedule_id === scheduleId);
       if (!sc) return;
@@ -927,7 +961,6 @@
             }).join('')}
           </div>
 
-          <!-- ช่องกรอกหมายเหตุเพิ่มเติม -->
           <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
             <label for="matchResultNotes" class="block text-xs font-semibold text-slate-700 mb-1.5">
               หมายเหตุ / รายละเอียดเพิ่มเติม (ถ้ามี)
@@ -1038,7 +1071,6 @@
       });
     }
 
-    // 3) ส่งค่าหมายเหตุไปบันทึกในแท็บ results
     async function submitMatchResult(e, scheduleId) {
       e.preventDefault();
       const sc = APP_STATE.schedules.find(s => s.schedule_id === scheduleId);
@@ -1097,7 +1129,7 @@
           return `
             <div class="glass-card rounded-2xl p-5 space-y-3">
               <h3 class="text-lg font-bold text-slate-900 border-b pb-2">📅 วันที่แข่งขัน: ${formatThaiDate(date, true)} (${daySchedules.length} รายการ)</h3>
-              <div class="space-y-2">
+              <div class="space-y-2.5">
                 ${daySchedules.map(sc => {
                   const res = results.find(r => r.schedule_id === sc.schedule_id);
                   return res ? renderResultCardCompact(res) : renderMatchCardCompact(sc);
@@ -1155,7 +1187,7 @@
                 <h3 class="text-lg font-bold text-slate-900">🏅 ${sp.sport_name} <span class="text-xs font-normal text-slate-500">(${sp.category})</span></h3>
                 <span class="text-xs bg-slate-100 px-2.5 py-1 rounded-full">ตัวคูณคะแนน x${sp.weight_multiplier}</span>
               </div>
-              <div class="space-y-2">
+              <div class="space-y-2.5">
                 ${spResults.length ? spResults.map(r => renderResultCardCompact(r)).join('') : '<p class="text-xs text-slate-400">ยังไม่มีผลการแข่งขัน</p>'}
               </div>
             </div>
@@ -1164,7 +1196,6 @@
       }
     }
 
-// 4) เพิ่มคอลัมน์หมายเหตุในไฟล์ส่งออก CSV
     function exportReportCSV() {
       let csv = '\uFEFFประเภทกีฬา,รอบการแข่งขัน,วันที่ (พ.ศ.),เวลา,สี,อันดับ,สถิติ/คะแนน,คะแนนถ้วยรางวัลรวม,หมายเหตุ\n';
       APP_STATE.results.forEach(r => {
@@ -1330,7 +1361,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // SCHEDULE MODAL (รองรับทั้งเลือกคณะสี และวางทีมล่วงหน้า เช่น ทีมชนะคู่ที่ 1)
+    // SCHEDULE MODAL
     // -------------------------------------------------------------------------
     function build24HourOptions(selectedTime, fallbackTime) {
       const clean = formatTime24(selectedTime || fallbackTime);
@@ -1414,7 +1445,6 @@
             </div>
           </div>
 
-          <!-- ส่วนที่ 1: เลือกคณะสีโดยตรง -->
           <div>
             <label class="block font-semibold mb-1">1. เลือกคณะสีที่ลงแข่งขัน (กรณีทราบชื่อสีแล้ว)</label>
             <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border">
@@ -1428,7 +1458,6 @@
             </div>
           </div>
 
-          <!-- ส่วนที่ 2: วางทีมการแข่งขันล่วงหน้า (เช่น ทีมชนะคู่ที่ 1, ทีมแพ้คู่ที่ 2) -->
           <div class="p-3 bg-amber-50/70 rounded-xl border border-amber-200 space-y-2">
             <label class="block font-semibold text-amber-950 text-xs">2. หรือวางทีมล่วงหน้า / รอผลการแข่งขัน (เช่น ทีมชนะคู่ที่ 1, ทีมแพ้คู่ที่ 2)</label>
             <div class="flex flex-wrap gap-1.5">
@@ -1447,10 +1476,14 @@
             </div>
           </div>
 
-          <!-- แสดงรายการทีม/สีทั้งหมดที่ถูกเลือกในคู่นี้ -->
           <div class="p-3 bg-blue-50/50 rounded-xl border border-blue-200">
             <div class="text-xs font-semibold text-blue-900 mb-1.5">รายชื่อทีม/สีที่จะลงแข่งขันในคู่นี้ (ต้องมีอย่างน้อย 2 ทีม):</div>
             <div id="modalSelectedParticipantsPreview" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div>
+            <label class="block font-semibold mb-1">หมายเหตุตารางแข่งขัน (ถ้ามี)</label>
+            <input type="text" id="scNotes" value="${sc?.notes || ''}" placeholder="เช่น แข่ง 2 ใน 3 เซต..." class="w-full border rounded-xl px-3 py-2">
           </div>
 
           <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl shadow">บันทึกตารางแข่งขัน</button>
@@ -1497,7 +1530,6 @@
     function removeModalParticipant(index) {
       const removed = MODAL_PARTICIPANTS[index];
       MODAL_PARTICIPANTS.splice(index, 1);
-      // อัปเดต Checkbox สีหากรายการที่ลบเป็นรหัสสี
       document.querySelectorAll('.sc-col-chk').forEach(chk => {
         if (chk.value === removed) chk.checked = false;
       });
@@ -1559,7 +1591,7 @@
           venue: document.getElementById('scVenue').value,
           participants_json: JSON.stringify(MODAL_PARTICIPANTS),
           status: existing ? existing.status : 'SCHEDULED',
-          notes: existing ? (existing.notes || '') : ''
+          notes: document.getElementById('scNotes')?.value.trim() || ''
         }
       });
     }
@@ -1881,25 +1913,25 @@
       return APP_STATE?.colors.find(c => c.color_id && String(c.color_id).trim() === String(targetId).trim());
     }
 
+    // ปรับป้ายแสดงผลสี/ทีมวางให้รองรับข้อความยาวบนมือถือได้เป็นระเบียบ ไม่บีบแคบ
     function renderColorPills(ids) {
       if (!Array.isArray(ids)) return '';
       return ids.map(item => {
         const targetId = (typeof item === 'object' && item !== null) ? (item.color_id || item.id) : item;
         if (!targetId || String(targetId) === 'undefined') {
-          return `<span class="text-xs px-2.5 py-0.5 bg-amber-100 text-amber-800 rounded-full font-medium">กรุณาเลือกทีมใหม่</span>`;
+          return `<span class="text-xs px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg font-medium">กรุณาเลือกทีมใหม่</span>`;
         }
-        // แสดงผลป้ายทีมวางล่วงหน้า (เช่น ทีมชนะคู่ที่ 1, ทีมแพ้คู่ที่ 2)
         if (String(targetId).startsWith('TBD:')) {
           const tbdLabel = String(targetId).replace(/^TBD:/, '');
-          return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border border-dashed border-amber-400 bg-amber-50 text-amber-900">
-            ⏳ ${tbdLabel}
+          return `<span class="inline-flex items-start gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border border-dashed border-amber-400 bg-amber-50 text-amber-950 leading-snug">
+            <span class="shrink-0">⏳</span><span>${tbdLabel}</span>
           </span>`;
         }
         const c = getColorById(targetId);
-        if (!c) return `<span class="text-xs px-2.5 py-0.5 bg-slate-200 text-slate-700 rounded-full font-medium">${targetId}</span>`;
+        if (!c) return `<span class="text-xs px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg font-medium">${targetId}</span>`;
         const label = c.color_name || targetId;
-        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border" style="background:${c.secondary_hex || '#f8fafc'}; border-color:${c.hex_code || '#cbd5e1'}40; color:#0f172a">
-          <span class="w-2.5 h-2.5 rounded-full" style="background:${c.hex_code || '#64748b'}"></span>${label}
+        return `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border" style="background:${c.secondary_hex || '#f8fafc'}; border-color:${c.hex_code || '#cbd5e1'}40; color:#0f172a">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.hex_code || '#64748b'}"></span>${label}
         </span>`;
       }).join('');
     }
