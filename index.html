@@ -759,32 +759,140 @@
       `;
     }
 
-    // -------------------------------------------------------------------------
-    // TAB 2: SCHEDULE
-    // -------------------------------------------------------------------------
-    function populateScheduleFilters() {
-      const dates = [...new Set(APP_STATE.schedules.map(s => s.match_date))].sort();
-      document.getElementById('filterSchedDate').innerHTML = '<option value="">ทุกวันที่แข่งขัน</option>' +
-        dates.map(d => `<option value="${d}">${formatThaiDate(d)}</option>`).join('');
-      document.getElementById('filterSchedSport').innerHTML = '<option value="">ทุกประเภทกีฬา</option>' +
-        APP_STATE.sports.map(s => `<option value="${s.sport_id}">${s.sport_name}</option>`).join('');
-      document.getElementById('filterSchedColor').innerHTML = '<option value="">ทุกคณะสี</option>' +
-        APP_STATE.colors.map(c => `<option value="${c.color_id}">${c.color_name}</option>`).join('');
+    // ฟังก์ชันเปรียบเทียบเพื่อเรียงลำดับตารางแข่งขันตาม วันที่ -> เวลาเริ่ม -> เวลาสิ้นสุด
+    function compareSchedulesByDateTime(a, b) {
+      const dateA = String(a.match_date || '').split('T')[0].trim();
+      const dateB = String(b.match_date || '').split('T')[0].trim();
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+      const timeA = formatTime24(a.start_time);
+      const timeB = formatTime24(b.start_time);
+      if (timeA !== timeB) return timeA.localeCompare(timeB);
+
+      const endA = formatTime24(a.end_time);
+      const endB = formatTime24(b.end_time);
+      return endA.localeCompare(endB);
     }
 
+    // -------------------------------------------------------------------------
+    // TAB 1: DASHBOARD (เรียงคู่ถัดไปตามวันและเวลาด้วย)
+    // -------------------------------------------------------------------------
+    function renderDashboard() {
+      const { leaderboard, schedules, results, sports, colors } = APP_STATE;
+      const completedCount = schedules.filter(s => s.status === 'COMPLETED').length;
+      const liveCount = schedules.filter(s => s.status === 'LIVE').length;
+
+      document.getElementById('kpiCards').innerHTML = `
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs text-slate-500 font-medium">คณะสีที่เข้าร่วม</p>
+          <p class="text-2xl font-extrabold text-slate-900 mt-1">${colors.length} <span class="text-sm font-normal text-slate-500">สี</span></p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs text-slate-500 font-medium">ประเภทกีฬาทั้งหมด</p>
+          <p class="text-2xl font-extrabold text-blue-600 mt-1">${sports.length} <span class="text-sm font-normal text-slate-500">รายการ</span></p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs text-slate-500 font-medium">แข่งขันเสร็จสิ้น</p>
+          <p class="text-2xl font-extrabold text-emerald-600 mt-1">${completedCount} / ${schedules.length} <span class="text-sm font-normal text-slate-500">แมตช์</span></p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs text-slate-500 font-medium">กำลังแข่งขันสด</p>
+          <p class="text-2xl font-extrabold text-rose-600 mt-1">${liveCount} <span class="text-sm font-normal text-slate-500">สนาม</span></p>
+        </div>
+      `;
+
+      const maxPts = Math.max(1, ...leaderboard.map(c => Number(c.total_points || 0)));
+      let currentRank = 0;
+
+      document.getElementById('leaderboardContainer').innerHTML = leaderboard.map((c, idx) => {
+        const pts = Number(c.total_points || 0);
+        const pct = Math.round((pts / maxPts) * 100);
+        let rankBadgeHtml = '';
+
+        if (pts > 0) {
+          const prev = idx > 0 ? leaderboard[idx - 1] : null;
+          const isTiedWithPrev = prev &&
+            Number(prev.total_points || 0) === pts &&
+            Number(prev.gold || 0) === Number(c.gold || 0) &&
+            Number(prev.silver || 0) === Number(c.silver || 0) &&
+            Number(prev.bronze || 0) === Number(c.bronze || 0);
+
+          if (!isTiedWithPrev) {
+            currentRank = idx + 1;
+          }
+
+          const rankLabel = currentRank === 1 ? '🥇 อันดับ 1'
+            : currentRank === 2 ? '🥈 อันดับ 2'
+            : currentRank === 3 ? '🥉 อันดับ 3'
+            : `อันดับ ${currentRank}`;
+
+          rankBadgeHtml = `<span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${rankLabel}</span>`;
+        }
+
+        return `
+          <div class="p-4 rounded-xl border border-slate-200 bg-white hover:shadow-md transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-3">
+                <span class="w-4 h-10 rounded-full shrink-0" style="background:${c.hex_code}"></span>
+                <div>
+                  <div class="flex items-center gap-2">
+                    ${rankBadgeHtml}
+                    <h4 class="font-bold text-base text-slate-900">${c.color_name}</h4>
+                  </div>
+                  <p class="text-xs text-slate-500">${c.motto || ''}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <span class="px-2 py-1 rounded bg-amber-100 text-amber-800">🥇 ${c.gold}</span>
+                  <span class="px-2 py-1 rounded bg-slate-200 text-slate-700">🥈 ${c.silver}</span>
+                  <span class="px-2 py-1 rounded bg-orange-100 text-orange-800">🥉 ${c.bronze}</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-2xl font-extrabold text-slate-900">${pts}</span>
+                  <span class="text-xs text-slate-500 block">คะแนนรวม</span>
+                </div>
+              </div>
+            </div>
+            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-700" style="width:${pct}%; background:${c.hex_code}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const upcoming = schedules
+        .filter(s => s.status !== 'COMPLETED')
+        .sort(compareSchedulesByDateTime)
+        .slice(0, 6);
+      document.getElementById('upcomingMatchesList').innerHTML = upcoming.length
+        ? upcoming.map(sc => renderMatchCardCompact(sc)).join('')
+        : '<p class="text-sm text-slate-400 py-4 text-center">ไม่มีรายการที่รอแข่งขัน</p>';
+
+      const recent = [...results].reverse().slice(0, 6);
+      document.getElementById('recentResultsList').innerHTML = recent.length
+        ? recent.map(r => renderResultCardCompact(r)).join('')
+        : '<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีผลการแข่งขันที่บันทึก</p>';
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 2: SCHEDULE (เรียงตามวันและเวลาเริ่มแข่งขัน)
+    // -------------------------------------------------------------------------
     function renderSchedule() {
       const dVal = document.getElementById('filterSchedDate').value;
       const sVal = document.getElementById('filterSchedSport').value;
       const cVal = document.getElementById('filterSchedColor').value;
       const stVal = document.getElementById('filterSchedStatus').value;
 
-      const list = APP_STATE.schedules.filter(sc => {
-        if (dVal && sc.match_date !== dVal) return false;
-        if (sVal && String(sc.sport_id).trim() !== String(sVal).trim()) return false;
-        if (stVal && sc.status !== stVal) return false;
-        if (cVal && !safeJson(sc.participants_json, []).includes(cVal)) return false;
-        return true;
-      });
+      const list = APP_STATE.schedules
+        .filter(sc => {
+          if (dVal && sc.match_date !== dVal) return false;
+          if (sVal && String(sc.sport_id).trim() !== String(sVal).trim()) return false;
+          if (stVal && sc.status !== stVal) return false;
+          if (cVal && !safeJson(sc.participants_json, []).includes(cVal)) return false;
+          return true;
+        })
+        .sort(compareSchedulesByDateTime);
 
       const canEdit = CURRENT_USER && ['ADMIN', 'ORGANIZER'].includes(CURRENT_USER.role);
       document.getElementById('btnAddSchedule').classList.toggle('hidden', !canEdit);
@@ -827,29 +935,32 @@
     }
 
     // -------------------------------------------------------------------------
-    // TAB 3: SCORE RECORDING
+    // TAB 3: SCORE RECORDING (เรียงรายการตามวันและเวลาเช่นกัน)
     // -------------------------------------------------------------------------
     function renderScoringMatchList() {
       const q = (document.getElementById('scoreSearchInput')?.value || '').toLowerCase().trim();
-      const allowedSchedules = APP_STATE.schedules.filter(sc => {
-        if (!CURRENT_USER) return false;
-        if (CURRENT_USER.role === 'ADMIN' || CURRENT_USER.role === 'ORGANIZER') return true;
-        const resolvedSport = getSportById(sc.sport_id);
-        const matchSportId = resolvedSport ? String(resolvedSport.sport_id).trim() : String(sc.sport_id).trim();
-        return USER_ASSIGNMENTS.some(a =>
-          (a.sport_id === 'ALL' || String(a.sport_id).trim() === matchSportId) &&
-          (a.venue === 'ALL' || String(a.venue).trim() === String(sc.venue).trim()) &&
-          String(a.can_record_score).toUpperCase() === 'TRUE'
-        );
-      }).filter(sc => {
-        const sport = getSportById(sc.sport_id);
-        const pNames = safeJson(sc.participants_json, []).map(cid => {
-          if (String(cid).startsWith('TBD:')) return cid.replace(/^TBD:/, '');
-          return getColorById(cid)?.color_name || '';
-        }).join(' ');
-        const text = `${sport?.sport_name || sc.sport_id} ${sc.round_name} ${sc.venue} ${pNames}`.toLowerCase();
-        return text.includes(q);
-      });
+      const allowedSchedules = APP_STATE.schedules
+        .filter(sc => {
+          if (!CURRENT_USER) return false;
+          if (CURRENT_USER.role === 'ADMIN' || CURRENT_USER.role === 'ORGANIZER') return true;
+          const resolvedSport = getSportById(sc.sport_id);
+          const matchSportId = resolvedSport ? String(resolvedSport.sport_id).trim() : String(sc.sport_id).trim();
+          return USER_ASSIGNMENTS.some(a =>
+            (a.sport_id === 'ALL' || String(a.sport_id).trim() === matchSportId) &&
+            (a.venue === 'ALL' || String(a.venue).trim() === String(sc.venue).trim()) &&
+            String(a.can_record_score).toUpperCase() === 'TRUE'
+          );
+        })
+        .filter(sc => {
+          const sport = getSportById(sc.sport_id);
+          const pNames = safeJson(sc.participants_json, []).map(cid => {
+            if (String(cid).startsWith('TBD:')) return cid.replace(/^TBD:/, '');
+            return getColorById(cid)?.color_name || '';
+          }).join(' ');
+          const text = `${sport?.sport_name || sc.sport_id} ${sc.round_name} ${sc.venue} ${pNames}`.toLowerCase();
+          return text.includes(q);
+        })
+        .sort(compareSchedulesByDateTime);
 
       document.getElementById('scoringMatchList').innerHTML = allowedSchedules.map(sc => {
         const sport = getSportById(sc.sport_id);
