@@ -124,7 +124,6 @@
         <div id="leaderboardContainer" class="space-y-3"></div>
       </div>
 
-      <!-- แสดงผลคอลัมน์เดียวบนมือถือ และ 2 คอลัมน์บนหน้าจอใหญ่ (xl) เพื่อไม่ให้การ์ดบีบแคบ -->
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div class="glass-card rounded-2xl p-4 sm:p-5">
           <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
@@ -391,6 +390,21 @@
       return str;
     }
 
+    // เปรียบเทียบเพื่อเรียงลำดับตาม วันที่ -> เวลาเริ่ม -> เวลาสิ้นสุด
+    function compareSchedulesByDateTime(a, b) {
+      const dateA = String(a.match_date || '').split('T')[0].trim();
+      const dateB = String(b.match_date || '').split('T')[0].trim();
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+      const timeA = formatTime24(a.start_time);
+      const timeB = formatTime24(b.start_time);
+      if (timeA !== timeB) return timeA.localeCompare(timeB);
+
+      const endA = formatTime24(a.end_time);
+      const endB = formatTime24(b.end_time);
+      return endA.localeCompare(endB);
+    }
+
     const SPORT_PRESETS = {
       STD_FOOTBALL: {
         label: 'ฟุตบอล / ฟุตซอล (มาตรฐานสากล - นับประตู + จุดโทษ)',
@@ -442,12 +456,6 @@
       updateAuthUI();
       lucide.createIcons();
 
-      if (GAS_URL.includes('YOUR_SCRIPT_DEPLOYMENT_ID')) {
-        promptSetupGasUrl();
-        return;
-      }
-
-      // แสดงผลจาก Cache ทันทีที่เปิดหน้าเว็บ (0.05 วินาที) ไม่ต้องรอหมุนโหลด
       try {
         const cachedRaw = localStorage.getItem(CACHE_STORAGE_KEY);
         if (cachedRaw) {
@@ -461,11 +469,13 @@
         }
       } catch (e) {}
 
-      // ซิงค์ข้อมูลล่าสุดจาก Google Sheet ตามหลังทันที
-      fetchState(!APP_STATE);
+      if (GAS_URL.includes('YOUR_SCRIPT_DEPLOYMENT_ID')) {
+        promptSetupGasUrl();
+      } else {
+        fetchState(!APP_STATE);
+      }
     });
 
-    // ปรับขนาดตัวอักษรทั้งระบบ 3 ระดับ (ใหญ่ขึ้นกว่าเดิมให้อ่านง่ายชัดเจน)
     function setFontLevel(level) {
       const sizes = {
         small: '15.5px',
@@ -563,7 +573,7 @@
       }
 
       const yrSelect = document.getElementById('globalYearSelect');
-      yrSelect.innerHTML = years.map(y =>
+      yrSelect.innerHTML = (years || []).map(y =>
         `<option value="${y.year_id}" ${y.year_id === active_year_id ? 'selected' : ''}>${y.year_name}</option>`
       ).join('');
 
@@ -594,191 +604,12 @@
     // TAB 1: DASHBOARD
     // -------------------------------------------------------------------------
     function renderDashboard() {
-      const { leaderboard, schedules, results, sports, colors } = APP_STATE;
-      const completedCount = schedules.filter(s => s.status === 'COMPLETED').length;
-      const liveCount = schedules.filter(s => s.status === 'LIVE').length;
+      const leaderboard = APP_STATE.leaderboard || [];
+      const schedules = APP_STATE.schedules || [];
+      const results = APP_STATE.results || [];
+      const sports = APP_STATE.sports || [];
+      const colors = APP_STATE.colors || [];
 
-      document.getElementById('kpiCards').innerHTML = `
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-xs text-slate-500 font-medium">คณะสีที่เข้าร่วม</p>
-          <p class="text-2xl font-extrabold text-slate-900 mt-1">${colors.length} <span class="text-sm font-normal text-slate-500">สี</span></p>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-xs text-slate-500 font-medium">ประเภทกีฬาทั้งหมด</p>
-          <p class="text-2xl font-extrabold text-blue-600 mt-1">${sports.length} <span class="text-sm font-normal text-slate-500">รายการ</span></p>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-xs text-slate-500 font-medium">แข่งขันเสร็จสิ้น</p>
-          <p class="text-2xl font-extrabold text-emerald-600 mt-1">${completedCount} / ${schedules.length} <span class="text-sm font-normal text-slate-500">แมตช์</span></p>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <p class="text-xs text-slate-500 font-medium">กำลังแข่งขันสด</p>
-          <p class="text-2xl font-extrabold text-rose-600 mt-1">${liveCount} <span class="text-sm font-normal text-slate-500">สนาม</span></p>
-        </div>
-      `;
-
-      const maxPts = Math.max(1, ...leaderboard.map(c => Number(c.total_points || 0)));
-      let currentRank = 0;
-
-      document.getElementById('leaderboardContainer').innerHTML = leaderboard.map((c, idx) => {
-        const pts = Number(c.total_points || 0);
-        const pct = Math.round((pts / maxPts) * 100);
-        let rankBadgeHtml = '';
-
-        if (pts > 0) {
-          const prev = idx > 0 ? leaderboard[idx - 1] : null;
-          const isTiedWithPrev = prev &&
-            Number(prev.total_points || 0) === pts &&
-            Number(prev.gold || 0) === Number(c.gold || 0) &&
-            Number(prev.silver || 0) === Number(c.silver || 0) &&
-            Number(prev.bronze || 0) === Number(c.bronze || 0);
-
-          if (!isTiedWithPrev) {
-            currentRank = idx + 1;
-          }
-
-          const rankLabel = currentRank === 1 ? '🥇 อันดับ 1'
-            : currentRank === 2 ? '🥈 อันดับ 2'
-            : currentRank === 3 ? '🥉 อันดับ 3'
-            : `อันดับ ${currentRank}`;
-
-          rankBadgeHtml = `<span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${rankLabel}</span>`;
-        }
-
-        return `
-          <div class="p-4 rounded-xl border border-slate-200 bg-white hover:shadow-md transition">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div class="flex items-center gap-3">
-                <span class="w-4 h-10 rounded-full shrink-0" style="background:${c.hex_code}"></span>
-                <div>
-                  <div class="flex items-center gap-2">
-                    ${rankBadgeHtml}
-                    <h4 class="font-bold text-base text-slate-900">${c.color_name}</h4>
-                  </div>
-                  <p class="text-xs text-slate-500">${c.motto || ''}</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-4">
-                <div class="flex items-center gap-2 text-xs font-semibold">
-                  <span class="px-2 py-1 rounded bg-amber-100 text-amber-800">🥇 ${c.gold}</span>
-                  <span class="px-2 py-1 rounded bg-slate-200 text-slate-700">🥈 ${c.silver}</span>
-                  <span class="px-2 py-1 rounded bg-orange-100 text-orange-800">🥉 ${c.bronze}</span>
-                </div>
-                <div class="text-right">
-                  <span class="text-2xl font-extrabold text-slate-900">${pts}</span>
-                  <span class="text-xs text-slate-500 block">คะแนนรวม</span>
-                </div>
-              </div>
-            </div>
-            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-700" style="width:${pct}%; background:${c.hex_code}"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      const upcoming = schedules.filter(s => s.status !== 'COMPLETED').slice(0, 6);
-      document.getElementById('upcomingMatchesList').innerHTML = upcoming.length
-        ? upcoming.map(sc => renderMatchCardCompact(sc)).join('')
-        : '<p class="text-sm text-slate-400 py-4 text-center">ไม่มีรายการที่รอแข่งขัน</p>';
-
-      const recent = [...results].reverse().slice(0, 6);
-      document.getElementById('recentResultsList').innerHTML = recent.length
-        ? recent.map(r => renderResultCardCompact(r)).join('')
-        : '<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีผลการแข่งขันที่บันทึก</p>';
-    }
-
-    // ปรับการ์ดคู่แข่งขันให้แสดงผลแบบคอลัมน์เดียวบนมือถือ จัดลำดับชัดเจน อ่านง่าย ไม่บีบเบียด
-    function renderMatchCardCompact(sc) {
-      const sport = getSportById(sc.sport_id);
-      const pIds = safeJson(sc.participants_json, []);
-      const badge = sc.status === 'LIVE'
-        ? '<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-rose-100 text-rose-700 shrink-0">LIVE</span>'
-        : '<span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 shrink-0">รอแข่ง</span>';
-
-      return `
-        <div class="p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-2.5">
-          <!-- แถวที่ 1: สถานะ + ชื่อกีฬา + รอบแข่งขัน (ไม่บีบตกบรรทัดเป็นคำสั้นๆ) -->
-          <div class="flex flex-wrap items-center gap-2">
-            ${badge}
-            <span class="font-bold text-base text-slate-900">${sport ? sport.sport_name : sc.sport_id}</span>
-            <span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">${sc.round_name}</span>
-          </div>
-
-          <!-- แถวที่ 2: คู่แข่งขัน / ทีมวาง -->
-          <div class="flex flex-wrap items-center gap-2 pt-0.5">
-            ${renderColorPills(pIds)}
-          </div>
-
-          <!-- แถวที่ 3: หมายเหตุ (ถ้ามี) -->
-          ${sc.notes ? `
-            <div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
-              📝 ${sc.notes}
-            </div>
-          ` : ''}
-
-          <!-- แถวที่ 4: วัน เวลา และสนามแข่งขัน เต็มความกว้างด้านล่าง -->
-          <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <span class="font-semibold text-slate-800">📅 ${formatThaiDate(sc.match_date)} • ⏰ ${formatTime24(sc.start_time)} น.</span>
-            <span class="text-slate-600">📍 สนาม: ${sc.venue}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderResultCardCompact(res) {
-      const sport = getSportById(res.sport_id);
-      const sc = APP_STATE.schedules.find(s => s.schedule_id === res.schedule_id);
-      const rankings = safeJson(res.rankings_json, []);
-      return `
-        <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-base font-bold text-slate-900">
-            <span>${sport ? sport.sport_name : res.sport_id} <span class="text-xs font-normal text-slate-500">(${sc ? sc.round_name : ''})</span></span>
-            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">บันทึกผลแล้ว</span>
-          </div>
-          <div class="space-y-1.5">
-            ${rankings.map(rk => {
-              const col = getColorById(rk.color_id);
-              return `
-                <div class="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-100">
-                  <span class="flex items-center gap-2 font-semibold">
-                    <span class="w-3 h-3 rounded-full shrink-0" style="background:${col ? col.hex_code : '#999'}"></span>
-                    อันดับ ${rk.rank}: ${col ? (col.color_name || rk.color_id) : rk.color_id}
-                  </span>
-                  <span class="font-mono font-bold text-slate-800">${rk.score_display || ''}</span>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          ${res.notes ? `
-            <div class="text-xs text-slate-700 bg-amber-50 border border-amber-200/80 px-3 py-2 rounded-lg leading-relaxed">
-              <span class="font-semibold text-amber-900">📝 หมายเหตุ:</span> ${res.notes}
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }
-
-    // ฟังก์ชันเปรียบเทียบเพื่อเรียงลำดับตารางแข่งขันตาม วันที่ -> เวลาเริ่ม -> เวลาสิ้นสุด
-    function compareSchedulesByDateTime(a, b) {
-      const dateA = String(a.match_date || '').split('T')[0].trim();
-      const dateB = String(b.match_date || '').split('T')[0].trim();
-      if (dateA !== dateB) return dateA.localeCompare(dateB);
-
-      const timeA = formatTime24(a.start_time);
-      const timeB = formatTime24(b.start_time);
-      if (timeA !== timeB) return timeA.localeCompare(timeB);
-
-      const endA = formatTime24(a.end_time);
-      const endB = formatTime24(b.end_time);
-      return endA.localeCompare(endB);
-    }
-
-    // -------------------------------------------------------------------------
-    // TAB 1: DASHBOARD (เรียงคู่ถัดไปตามวันและเวลาด้วย)
-    // -------------------------------------------------------------------------
-    function renderDashboard() {
-      const { leaderboard, schedules, results, sports, colors } = APP_STATE;
       const completedCount = schedules.filter(s => s.status === 'COMPLETED').length;
       const liveCount = schedules.filter(s => s.status === 'LIVE').length;
 
@@ -875,16 +706,94 @@
         : '<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีผลการแข่งขันที่บันทึก</p>';
     }
 
+    function renderMatchCardCompact(sc) {
+      const sport = getSportById(sc.sport_id);
+      const pIds = safeJson(sc.participants_json, []);
+      const badge = sc.status === 'LIVE'
+        ? '<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-rose-100 text-rose-700 shrink-0">LIVE</span>'
+        : '<span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 shrink-0">รอแข่ง</span>';
+
+      return `
+        <div class="p-4 rounded-xl border border-slate-200 bg-white shadow-sm space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            ${badge}
+            <span class="font-bold text-base text-slate-900">${sport ? sport.sport_name : sc.sport_id}</span>
+            <span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">${sc.round_name}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            ${renderColorPills(pIds)}
+          </div>
+          ${sc.notes ? `
+            <div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+              📝 ${sc.notes}
+            </div>
+          ` : ''}
+          <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span class="font-semibold text-slate-800">📅 ${formatThaiDate(sc.match_date)} • ⏰ ${formatTime24(sc.start_time)} น.</span>
+            <span class="text-slate-600">📍 สนาม: ${sc.venue}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderResultCardCompact(res) {
+      const sport = getSportById(res.sport_id);
+      const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === res.schedule_id);
+      const rankings = safeJson(res.rankings_json, []);
+      return `
+        <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-base font-bold text-slate-900">
+            <span>${sport ? sport.sport_name : res.sport_id} <span class="text-xs font-normal text-slate-500">(${sc ? sc.round_name : ''})</span></span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">บันทึกผลแล้ว</span>
+          </div>
+          <div class="space-y-1.5">
+            ${rankings.map(rk => {
+              const col = getColorById(rk.color_id);
+              return `
+                <div class="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-100">
+                  <span class="flex items-center gap-2 font-semibold">
+                    <span class="w-3 h-3 rounded-full shrink-0" style="background:${col ? col.hex_code : '#999'}"></span>
+                    อันดับ ${rk.rank}: ${col ? (col.color_name || rk.color_id) : rk.color_id}
+                  </span>
+                  <span class="font-mono font-bold text-slate-800">${rk.score_display || ''}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${res.notes ? `
+            <div class="text-xs text-slate-700 bg-amber-50 border border-amber-200/80 px-3 py-2 rounded-lg leading-relaxed">
+              <span class="font-semibold text-amber-900">📝 หมายเหตุ:</span> ${res.notes}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
     // -------------------------------------------------------------------------
     // TAB 2: SCHEDULE (เรียงตามวันและเวลาเริ่มแข่งขัน)
     // -------------------------------------------------------------------------
+    function populateScheduleFilters() {
+      const schedules = APP_STATE.schedules || [];
+      const sports = APP_STATE.sports || [];
+      const colors = APP_STATE.colors || [];
+
+      const dates = [...new Set(schedules.map(s => s.match_date))].sort();
+      document.getElementById('filterSchedDate').innerHTML = '<option value="">ทุกวันที่แข่งขัน</option>' +
+        dates.map(d => `<option value="${d}">${formatThaiDate(d)}</option>`).join('');
+      document.getElementById('filterSchedSport').innerHTML = '<option value="">ทุกประเภทกีฬา</option>' +
+        sports.map(s => `<option value="${s.sport_id}">${s.sport_name}</option>`).join('');
+      document.getElementById('filterSchedColor').innerHTML = '<option value="">ทุกคณะสี</option>' +
+        colors.map(c => `<option value="${c.color_id}">${c.color_name}</option>`).join('');
+    }
+
     function renderSchedule() {
+      const schedules = APP_STATE.schedules || [];
       const dVal = document.getElementById('filterSchedDate').value;
       const sVal = document.getElementById('filterSchedSport').value;
       const cVal = document.getElementById('filterSchedColor').value;
       const stVal = document.getElementById('filterSchedStatus').value;
 
-      const list = APP_STATE.schedules
+      const list = schedules
         .filter(sc => {
           if (dVal && sc.match_date !== dVal) return false;
           if (sVal && String(sc.sport_id).trim() !== String(sVal).trim()) return false;
@@ -915,6 +824,7 @@
                 <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-medium">${sc.round_name}</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">${renderColorPills(pIds)}</div>
+              ${sc.notes ? `<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg inline-block">📝 ${sc.notes}</div>` : ''}
             </div>
             <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
               <div class="text-left sm:text-right text-xs">
@@ -935,11 +845,11 @@
     }
 
     // -------------------------------------------------------------------------
-    // TAB 3: SCORE RECORDING (เรียงรายการตามวันและเวลาเช่นกัน)
+    // TAB 3: SCORE RECORDING
     // -------------------------------------------------------------------------
     function renderScoringMatchList() {
       const q = (document.getElementById('scoreSearchInput')?.value || '').toLowerCase().trim();
-      const allowedSchedules = APP_STATE.schedules
+      const allowedSchedules = (APP_STATE.schedules || [])
         .filter(sc => {
           if (!CURRENT_USER) return false;
           if (CURRENT_USER.role === 'ADMIN' || CURRENT_USER.role === 'ORGANIZER') return true;
@@ -981,7 +891,7 @@
     }
 
     function loadScoreForm(scheduleId) {
-      const sc = APP_STATE.schedules.find(s => s.schedule_id === scheduleId);
+      const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId);
       if (!sc) return;
       const sport = getSportById(sc.sport_id) || {
         sport_id: sc.sport_id,
@@ -992,7 +902,7 @@
         trophy_points_json: '{"1":10,"2":7,"3":5,"4":3,"WIN":3,"DRAW":1,"LOSS":0}',
         weight_multiplier: 1
       };
-      const existingRes = APP_STATE.results.find(r => r.schedule_id === scheduleId);
+      const existingRes = (APP_STATE.results || []).find(r => r.schedule_id === scheduleId);
       const pIds = safeJson(sc.participants_json, []);
       const ruleCfg = safeJson(sport.rule_config_json, { unit: 'คะแนน' });
       const prevScores = existingRes ? safeJson(existingRes.scores_detail_json, {}) : {};
@@ -1029,7 +939,7 @@
                         <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300">⏳ ${tbdLabel}</span>
                         <select data-slot="${slotIdx}" onchange="recalcScorePreview('${sc.schedule_id}')" required class="resolved-color-select border border-amber-400 bg-white rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900">
                           <option value="">-- เลือกคณะสีที่เข้ารอบ --</option>
-                          ${APP_STATE.colors.map(c => `<option value="${c.color_id}">${c.color_name}</option>`).join('')}
+                          ${(APP_STATE.colors || []).map(c => `<option value="${c.color_id}">${c.color_name}</option>`).join('')}
                         </select>
                       </div>
                     ` : `
@@ -1095,7 +1005,7 @@
     }
 
     function computeMatchOutcome(scheduleId) {
-      const sc = APP_STATE.schedules.find(s => s.schedule_id === scheduleId);
+      const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId);
       const sport = getSportById(sc.sport_id) || {
         rule_config_json: '{}', trophy_points_json: '{}', weight_multiplier: 1
       };
@@ -1184,8 +1094,8 @@
 
     async function submitMatchResult(e, scheduleId) {
       e.preventDefault();
-      const sc = APP_STATE.schedules.find(s => s.schedule_id === scheduleId);
-      const existingRes = APP_STATE.results.find(r => r.schedule_id === scheduleId);
+      const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId);
+      const existingRes = (APP_STATE.results || []).find(r => r.schedule_id === scheduleId);
       const { scoresDetail, rankings, trophyAwarded, resolvedColIds } = computeMatchOutcome(scheduleId);
 
       if (resolvedColIds.some(id => !id || String(id).startsWith('TBD:'))) {
@@ -1231,12 +1141,15 @@
 
     function renderReports() {
       const out = document.getElementById('reportOutputArea');
-      const { results, schedules, sports, colors } = APP_STATE;
+      const results = APP_STATE.results || [];
+      const schedules = APP_STATE.schedules || [];
+      const sports = APP_STATE.sports || [];
+      const colors = APP_STATE.colors || [];
 
       if (REPORT_MODE === 'day') {
         const dates = [...new Set(schedules.map(s => s.match_date))].sort();
         out.innerHTML = dates.map(date => {
-          const daySchedules = schedules.filter(s => s.match_date === date);
+          const daySchedules = schedules.filter(s => s.match_date === date).sort(compareSchedulesByDateTime);
           return `
             <div class="glass-card rounded-2xl p-5 space-y-3">
               <h3 class="text-lg font-bold text-slate-900 border-b pb-2">📅 วันที่แข่งขัน: ${formatThaiDate(date, true)} (${daySchedules.length} รายการ)</h3>
@@ -1309,9 +1222,9 @@
 
     function exportReportCSV() {
       let csv = '\uFEFFประเภทกีฬา,รอบการแข่งขัน,วันที่ (พ.ศ.),เวลา,สี,อันดับ,สถิติ/คะแนน,คะแนนถ้วยรางวัลรวม,หมายเหตุ\n';
-      APP_STATE.results.forEach(r => {
+      (APP_STATE.results || []).forEach(r => {
         const sp = getSportById(r.sport_id);
-        const sc = APP_STATE.schedules.find(s => s.schedule_id === r.schedule_id);
+        const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === r.schedule_id);
         const rks = safeJson(r.rankings_json, []);
         const ptsMap = safeJson(r.trophy_awarded_json, {});
         const safeNotes = String(r.notes || '').replace(/"/g, '""');
@@ -1332,7 +1245,7 @@
     // TAB 5: SPORTS
     // -------------------------------------------------------------------------
     function renderSportsTab() {
-      document.getElementById('sportsListContainer').innerHTML = APP_STATE.sports.map(sp => {
+      document.getElementById('sportsListContainer').innerHTML = (APP_STATE.sports || []).map(sp => {
         const pts = safeJson(sp.trophy_points_json, {});
         return `
           <div class="glass-card rounded-2xl p-4 space-y-2">
@@ -1497,7 +1410,7 @@
     }
 
     function openScheduleModal(scheduleId = '') {
-      const sc = scheduleId ? APP_STATE.schedules.find(s => s.schedule_id === scheduleId) : null;
+      const sc = scheduleId ? (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId) : null;
       const rawCols = sc ? safeJson(sc.participants_json, []) : [];
       MODAL_PARTICIPANTS = rawCols.filter(v => v && String(v) !== 'undefined');
 
@@ -1512,7 +1425,7 @@
           <div>
             <label class="block font-semibold mb-1">ประเภทกีฬา</label>
             <select id="scSport" required class="w-full border rounded-xl px-3 py-2">
-              ${APP_STATE.sports.map(s => {
+              ${(APP_STATE.sports || []).map(s => {
                 const isSelected = currentSport
                   ? String(s.sport_id).trim() === String(currentSport.sport_id).trim()
                   : String(s.sport_id).trim() === String(sc?.sport_id || '').trim();
@@ -1559,7 +1472,7 @@
           <div>
             <label class="block font-semibold mb-1">1. เลือกคณะสีที่ลงแข่งขัน (กรณีทราบชื่อสีแล้ว)</label>
             <div class="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border">
-              ${APP_STATE.colors.map(c => `
+              ${(APP_STATE.colors || []).map(c => `
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" class="sc-col-chk" value="${c.color_id}" onchange="toggleModalColor('${c.color_id}', this.checked)" ${MODAL_PARTICIPANTS.includes(c.color_id) ? 'checked' : ''}>
                   <span class="w-3 h-3 rounded-full" style="background:${c.hex_code}"></span>
@@ -1684,7 +1597,7 @@
       }
       const startTime24 = `${document.getElementById('scStartH').value}:${document.getElementById('scStartM').value}`;
       const endTime24 = `${document.getElementById('scEndH').value}:${document.getElementById('scEndM').value}`;
-      const existing = scheduleId ? APP_STATE.schedules.find(s => s.schedule_id === scheduleId) : null;
+      const existing = scheduleId ? (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId) : null;
 
       closeModal();
       await postApi({
@@ -1711,7 +1624,7 @@
     // TAB 6: MASTER DATA
     // -------------------------------------------------------------------------
     function renderMasterTab() {
-      document.getElementById('yearsListContainer').innerHTML = APP_STATE.years.map(y => {
+      document.getElementById('yearsListContainer').innerHTML = (APP_STATE.years || []).map(y => {
         const isActive = String(y.is_active).toUpperCase() === 'TRUE';
         return `
           <div class="p-4 rounded-xl border ${isActive ? 'border-blue-500 bg-blue-50/40' : 'border-slate-200'}">
@@ -1726,7 +1639,7 @@
         `;
       }).join('');
 
-      document.getElementById('colorsListContainer').innerHTML = APP_STATE.colors.map(c => `
+      document.getElementById('colorsListContainer').innerHTML = (APP_STATE.colors || []).map(c => `
         <div class="p-4 rounded-xl border border-slate-200 flex items-center justify-between">
           <div class="flex items-center gap-3">
             <span class="w-8 h-8 rounded-xl shadow-inner shrink-0" style="background:${c.hex_code}"></span>
@@ -1739,8 +1652,8 @@
         </div>
       `).join('');
 
-      document.getElementById('usersTableBody').innerHTML = APP_STATE.users.map(u => {
-        const userAssigns = APP_STATE.assignments.filter(a => a.user_id === u.user_id);
+      document.getElementById('usersTableBody').innerHTML = (APP_STATE.users || []).map(u => {
+        const userAssigns = (APP_STATE.assignments || []).filter(a => a.user_id === u.user_id);
         const assignLabels = userAssigns.map(a => {
           const sp = a.sport_id === 'ALL' ? 'ทุกกีฬา' : (getSportById(a.sport_id)?.sport_name || a.sport_id);
           return `<span class="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-xs mr-1 mb-1">${sp} (${a.venue}) <button onclick="deleteRecord('assignments','assign_id','${a.assign_id}')" class="text-rose-500 font-bold">×</button></span>`;
@@ -1860,14 +1773,14 @@
           <div>
             <label class="block font-semibold mb-1">เลือกเจ้าหน้าที่</label>
             <select id="asUser" class="w-full border rounded-xl px-3 py-2">
-              ${APP_STATE.users.map(u => `<option value="${u.user_id}">${u.full_name} (${u.role})</option>`).join('')}
+              ${(APP_STATE.users || []).map(u => `<option value="${u.user_id}">${u.full_name} (${u.role})</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="block font-semibold mb-1">ประเภทกีฬาที่รับผิดชอบ</label>
             <select id="asSport" class="w-full border rounded-xl px-3 py-2">
               <option value="ALL">ทุกประเภทกีฬา (ALL)</option>
-              ${APP_STATE.sports.map(s => `<option value="${s.sport_id}">${s.sport_name}</option>`).join('')}
+              ${(APP_STATE.sports || []).map(s => `<option value="${s.sport_id}">${s.sport_name}</option>`).join('')}
             </select>
           </div>
           <div>
@@ -2021,10 +1934,9 @@
     function getColorById(id) {
       const targetId = (typeof id === 'object' && id !== null) ? id.color_id : id;
       if (!targetId || String(targetId) === 'undefined' || String(targetId) === 'null') return null;
-      return APP_STATE?.colors.find(c => c.color_id && String(c.color_id).trim() === String(targetId).trim());
+      return (APP_STATE?.colors || []).find(c => c.color_id && String(c.color_id).trim() === String(targetId).trim());
     }
 
-    // ปรับป้ายแสดงผลสี/ทีมวางให้รองรับข้อความยาวบนมือถือได้เป็นระเบียบ ไม่บีบแคบ
     function renderColorPills(ids) {
       if (!Array.isArray(ids)) return '';
       return ids.map(item => {
