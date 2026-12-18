@@ -177,7 +177,7 @@
     <section id="tab-scoring" class="tab-content hidden space-y-5">
       <div>
         <h2 class="text-xl font-bold text-slate-900">บันทึกผลการแข่งขัน (Official Score Recorder)</h2>
-        <p class="text-sm text-slate-500">เลือกรายการแข่งขันเพื่อกรอกคะแนนตามกติกา ระบบจะคำนวณคะแนนถ้วยรางวัลรวมให้อัตโนมัติ</p>
+        <p class="text-sm text-slate-500">เลือกรายการแข่งขันเพื่อกรอกคะแนนตามกติกา ระบบจะคำนวณคะแนนถ้วยรางวัลรวมให้อัตโนมัติ (ชนะ +2, เสมอ +1, แพ้ 0)</p>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -405,48 +405,59 @@
       return endA.localeCompare(endB);
     }
 
+    // แยกประเภทข้อมูลใน participants_json: แยกข้อความกติกา/หมายเหตุออกจากช่องกรอกสกอร์
+    function isRuleNoteToken(rawId) {
+      const s = String(rawId || '');
+      if (!s.startsWith('TBD:')) return false;
+      const label = s.replace(/^TBD:/, '').trim();
+      if (/^(ทีมชนะ|ทีมแพ้|อันดับ|ผู้ชนะ|ผู้แพ้|สาย)/.test(label)) {
+        return false;
+      }
+      return true;
+    }
+
     const SPORT_PRESETS = {
       STD_FOOTBALL: {
         label: 'ฟุตบอล / ฟุตซอล (มาตรฐานสากล - นับประตู + จุดโทษ)',
         mode: 'GOALS_POINTS',
         config: { halves: 2, duration_min: 45, allow_penalty: true, unit: 'ประตู' },
-        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 3, "DRAW": 1, "LOSS": 0 }
+        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       STD_VOLLEYBALL: {
         label: 'วอลเลย์บอล (มาตรฐานสากล FIVB - ชนะ 2 ใน 3 หรือ 3 ใน 5 เซต)',
         mode: 'SETS',
         config: { best_of: 3, set_points: 25, tiebreak_points: 15, unit: 'เซต' },
-        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 3, "DRAW": 0, "LOSS": 0 }
+        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       STD_BASKETBALL: {
         label: 'บาสเกตบอล (มาตรฐานสากล FIBA - 4 ควอเตอร์ นับแต้มรวม)',
         mode: 'GOALS_POINTS',
         config: { quarters: 4, duration_min: 10, allow_penalty: false, unit: 'แต้ม' },
-        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 2, "DRAW": 0, "LOSS": 1 }
+        points: { "1": 15, "2": 10, "3": 7, "4": 5, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       STD_BADMINTON: {
         label: 'แบดมินตัน / เทเบิลเทนนิส (มาตรฐานสากล BWF/ITTF - ระบบเกม)',
         mode: 'SETS',
         config: { best_of: 3, set_points: 21, tiebreak_points: 21, unit: 'เกม' },
-        points: { "1": 12, "2": 8, "3": 5, "4": 3, "WIN": 2, "DRAW": 0, "LOSS": 0 }
+        points: { "1": 12, "2": 8, "3": 5, "4": 3, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       STD_ATHLETICS_TIME: {
         label: 'กรีฑาลู่ / ว่ายน้ำ (มาตรฐานสากล WA - จับเวลา น้อยสุดชนะ)',
         mode: 'RANK_TIME',
         config: { sort_order: 'ASC', unit: 'วินาที' },
-        points: { "1": 10, "2": 7, "3": 5, "4": 3 }
+        points: { "1": 10, "2": 7, "3": 5, "4": 3, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       STD_ATHLETICS_DIST: {
         label: 'กรีฑาลาน ทุ่ม/พุ่ง/กระโดด (มาตรฐานสากล - สถิติสูงสุดชนะ)',
         mode: 'RANK_DIST',
         config: { sort_order: 'DESC', unit: 'เมตร' },
-        points: { "1": 10, "2": 7, "3": 5, "4": 3 }
+        points: { "1": 10, "2": 7, "3": 5, "4": 3, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       },
       CUSTOM: {
         label: 'กำหนดกติกาและเกณฑ์คะแนนเอง (Custom Rule)',
         mode: 'CUSTOM_SCORE',
         config: { sort_order: 'DESC', unit: 'คะแนน' },
-        points: { "1": 10, "2": 7, "3": 5, "4": 3 }
+        points: { "1": 10, "2": 7, "3": 5, "4": 3, "WIN": 2, "DRAW": 1, "LOSS": 0 }
       }
     };
 
@@ -845,7 +856,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // TAB 3: SCORE RECORDING
+    // TAB 3: SCORE RECORDING (ชนะ=2, เสมอ=1, แพ้=0 + แยกหมายเหตุกติกาออก)
     // -------------------------------------------------------------------------
     function renderScoringMatchList() {
       const q = (document.getElementById('scoreSearchInput')?.value || '').toLowerCase().trim();
@@ -890,7 +901,7 @@
       }).join('') || '<p class="text-sm text-slate-400 text-center py-6">ไม่มีรายการที่ได้รับมอบหมาย</p>';
     }
 
-   function loadScoreForm(scheduleId) {
+    function loadScoreForm(scheduleId) {
       const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId);
       if (!sc) return;
       const sport = getSportById(sc.sport_id) || {
@@ -903,11 +914,16 @@
         weight_multiplier: 1
       };
       const existingRes = (APP_STATE.results || []).find(r => r.schedule_id === scheduleId);
-      const pIds = safeJson(sc.participants_json, []);
+      const allPIds = safeJson(sc.participants_json, []);
+
+      // แยกข้อความกติกา/หมายเหตุ ออกจากทีมที่ลงแข่งขันจริง
+      const ruleNoteTokens = allPIds.filter(id => isRuleNoteToken(id)).map(id => String(id).replace(/^TBD:/, ''));
+      const pIds = allPIds.filter(id => !isRuleNoteToken(id));
+      const combinedNotes = [sc.notes || '', ...ruleNoteTokens].filter(Boolean).join(' • ');
+
       const ruleCfg = safeJson(sport.rule_config_json, { unit: 'คะแนน' });
       const prevScores = existingRes ? safeJson(existingRes.scores_detail_json, {}) : {};
       const prevNotes = existingRes ? (existingRes.notes || '') : '';
-
       const isFinalDefault = sc.round_name.includes('ชิง');
 
       document.getElementById('scoreFormPanel').innerHTML = `
@@ -923,6 +939,13 @@
               รอบชิงอันดับ / นับเหรียญรางวัล
             </label>
           </div>
+
+          ${combinedNotes ? `
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-950 flex items-start gap-2">
+              <span class="shrink-0">📝</span>
+              <div><span class="font-bold">กติกา / หมายเหตุ:</span> ${combinedNotes}</div>
+            </div>
+          ` : ''}
 
           <div class="space-y-3" id="participantScoreRows">
             ${pIds.map((rawId, slotIdx) => {
@@ -1024,7 +1047,8 @@
       const ruleCfg = safeJson(sport.rule_config_json, {});
       const mult = Number(sport.weight_multiplier || 1);
       const isFinal = document.getElementById('isFinalRoundCheck')?.checked;
-      const rawPIds = safeJson(sc.participants_json, []);
+      const allPIds = safeJson(sc.participants_json, []);
+      const rawPIds = allPIds.filter(id => !isRuleNoteToken(id));
 
       const resolvedColIds = rawPIds.map((rawId, idx) => {
         const sel = document.querySelector(`.resolved-color-select[data-slot="${idx}"]`);
@@ -1076,7 +1100,6 @@
         let finalOutcome = it.outcome;
         let pts = 0;
 
-        // หากเลือกผล ชนะ / เสมอ / แพ้ ไว้ชัดเจน ให้ยึดค่านั้นทันที
         if (finalOutcome === 'WIN') {
           pts = 2 * mult;
         } else if (finalOutcome === 'DRAW') {
@@ -1084,7 +1107,6 @@
         } else if (finalOutcome === 'LOSS') {
           pts = 0;
         } else {
-          // คำนวณอัตโนมัติ: ถ้ายังไม่ได้กรอกคะแนนเลย ให้เป็น 0
           if (!allHaveScore) {
             pts = 0;
             finalOutcome = 'PENDING';
@@ -1304,11 +1326,7 @@
             </div>
             <div class="bg-slate-50 p-2.5 rounded-xl text-xs text-slate-700 flex flex-wrap gap-2">
               <span class="font-semibold">คะแนนถ้วยรวม:</span>
-              <span>ที่1: <b>${pts['1'] ?? 0}</b></span>
-              <span>ที่2: <b>${pts['2'] ?? 0}</b></span>
-              <span>ที่3: <b>${pts['3'] ?? 0}</b></span>
-              <span>ที่4: <b>${pts['4'] ?? 0}</b></span>
-              ${pts['WIN'] !== undefined ? `<span>ชนะ: <b>${pts['WIN']}</b> / เสมอ: <b>${pts['DRAW'] ?? 0}</b></span>` : ''}
+              <span>ชนะ: <b>2</b> / เสมอ: <b>1</b> / แพ้: <b>0</b></span>
             </div>
           </div>
         `;
@@ -1365,9 +1383,9 @@
               <div><label class="text-xs">อันดับ 4</label><input type="number" id="pt4" value="${pts['4'] ?? 3}" class="w-full border rounded-lg px-2 py-1"></div>
             </div>
             <div class="grid grid-cols-3 gap-2 pt-1">
-              <div><label class="text-xs">ชนะรอบแบ่งกลุ่ม</label><input type="number" id="ptWin" value="${pts['WIN'] ?? 3}" class="w-full border rounded-lg px-2 py-1"></div>
+              <div><label class="text-xs">ชนะ</label><input type="number" id="ptWin" value="${pts['WIN'] ?? 2}" class="w-full border rounded-lg px-2 py-1"></div>
               <div><label class="text-xs">เสมอ</label><input type="number" id="ptDraw" value="${pts['DRAW'] ?? 1}" class="w-full border rounded-lg px-2 py-1"></div>
-              <div><label class="text-xs">แพ้/เข้าร่วม</label><input type="number" id="ptLoss" value="${pts['LOSS'] ?? 0}" class="w-full border rounded-lg px-2 py-1"></div>
+              <div><label class="text-xs">แพ้</label><input type="number" id="ptLoss" value="${pts['LOSS'] ?? 0}" class="w-full border rounded-lg px-2 py-1"></div>
             </div>
           </div>
           <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-2.5 rounded-xl">บันทึกประเภทกีฬา</button>
@@ -1384,8 +1402,8 @@
       document.getElementById('pt2').value = p.points['2'] ?? 7;
       document.getElementById('pt3').value = p.points['3'] ?? 5;
       document.getElementById('pt4').value = p.points['4'] ?? 3;
-      document.getElementById('ptWin').value = p.points['WIN'] ?? 0;
-      document.getElementById('ptDraw').value = p.points['DRAW'] ?? 0;
+      document.getElementById('ptWin').value = p.points['WIN'] ?? 2;
+      document.getElementById('ptDraw').value = p.points['DRAW'] ?? 1;
       document.getElementById('ptLoss').value = p.points['LOSS'] ?? 0;
     }
 
@@ -1548,8 +1566,8 @@
           </div>
 
           <div>
-            <label class="block font-semibold mb-1">หมายเหตุตารางแข่งขัน (ถ้ามี)</label>
-            <input type="text" id="scNotes" value="${sc?.notes || ''}" placeholder="เช่น แข่ง 2 ใน 3 เซต..." class="w-full border rounded-xl px-3 py-2">
+            <label class="block font-semibold mb-1">หมายเหตุตารางแข่งขัน / กติกา (ถ้ามี)</label>
+            <input type="text" id="scNotes" value="${sc?.notes || ''}" placeholder="เช่น แข่ง 2 ใน 3 เซต หรือรายละเอียดกติกา..." class="w-full border rounded-xl px-3 py-2">
           </div>
 
           <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl shadow">บันทึกตารางแข่งขัน</button>
