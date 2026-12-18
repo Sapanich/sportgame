@@ -890,7 +890,7 @@
       }).join('') || '<p class="text-sm text-slate-400 text-center py-6">ไม่มีรายการที่ได้รับมอบหมาย</p>';
     }
 
-    function loadScoreForm(scheduleId) {
+   function loadScoreForm(scheduleId) {
       const sc = (APP_STATE.schedules || []).find(s => s.schedule_id === scheduleId);
       if (!sc) return;
       const sport = getSportById(sc.sport_id) || {
@@ -899,7 +899,7 @@
         category: 'ทั่วไป',
         scoring_mode: 'GOALS_POINTS',
         rule_config_json: '{"unit":"คะแนน"}',
-        trophy_points_json: '{"1":10,"2":7,"3":5,"4":3,"WIN":3,"DRAW":1,"LOSS":0}',
+        trophy_points_json: '{"WIN":2,"DRAW":1,"LOSS":0}',
         weight_multiplier: 1
       };
       const existingRes = (APP_STATE.results || []).find(r => r.schedule_id === scheduleId);
@@ -908,7 +908,7 @@
       const prevScores = existingRes ? safeJson(existingRes.scores_detail_json, {}) : {};
       const prevNotes = existingRes ? (existingRes.notes || '') : '';
 
-      const isFinalDefault = sc.round_name.includes('ชิง') || pIds.length > 2;
+      const isFinalDefault = sc.round_name.includes('ชิง');
 
       document.getElementById('scoreFormPanel').innerHTML = `
         <form onsubmit="submitMatchResult(event, '${sc.schedule_id}')" class="space-y-5">
@@ -952,13 +952,32 @@
                     <span id="previewPts_slot_${slotIdx}" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800">+0 คะแนนถ้วยรวม</span>
                   </div>
 
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label class="block text-xs text-slate-500 mb-1">คะแนน/สกอร์ (${ruleCfg.unit || 'แต้ม'})</label>
-                      <input type="number" step="any" data-slot="${slotIdx}" data-field="main_score" value="${saved.main_score ?? ''}" oninput="recalcScorePreview('${sc.schedule_id}')" required class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-bold bg-white">
+                      <input type="number" step="any" data-slot="${slotIdx}" data-field="main_score" value="${saved.main_score ?? ''}" oninput="recalcScorePreview('${sc.schedule_id}')" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-bold bg-white" placeholder="ไม่บังคับกรอก">
                     </div>
+
+                    <div>
+                      <label class="block text-xs text-slate-500 mb-1">ผลการแข่งขัน (ชนะ / เสมอ / แพ้)</label>
+                      <select data-slot="${slotIdx}" data-field="match_outcome" onchange="recalcScorePreview('${sc.schedule_id}')" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold bg-white">
+                        <option value="AUTO" ${(!saved.match_outcome || saved.match_outcome === 'AUTO') ? 'selected' : ''}>คำนวณอัตโนมัติ</option>
+                        <option value="WIN" ${saved.match_outcome === 'WIN' ? 'selected' : ''}>ชนะ (+2 คะแนน)</option>
+                        <option value="DRAW" ${saved.match_outcome === 'DRAW' ? 'selected' : ''}>เสมอ (+1 คะแนน)</option>
+                        <option value="LOSS" ${saved.match_outcome === 'LOSS' ? 'selected' : ''}>แพ้ (0 คะแนน)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs text-slate-500 mb-1">อันดับที่ได้ (Rank)</label>
+                      <select data-slot="${slotIdx}" data-field="manual_rank" onchange="recalcScorePreview('${sc.schedule_id}')" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold bg-white">
+                        <option value="AUTO">คำนวณอัตโนมัติ</option>
+                        ${[1,2,3,4,5,6].map(r => `<option value="${r}" ${Number(saved.manual_rank) === r ? 'selected' : ''}>อันดับ ${r}</option>`).join('')}
+                      </select>
+                    </div>
+
                     ${sport.scoring_mode === 'SETS' ? `
-                      <div class="col-span-2">
+                      <div class="sm:col-span-3">
                         <label class="block text-xs text-slate-500 mb-1">รายละเอียดรายเซต (เช่น 25-20, 25-18)</label>
                         <input type="text" data-slot="${slotIdx}" data-field="set_detail" value="${saved.set_detail ?? ''}" placeholder="25-21, 22-25, 15-10" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
                       </div>
@@ -969,13 +988,6 @@
                         <input type="number" data-slot="${slotIdx}" data-field="penalty" value="${saved.penalty ?? ''}" oninput="recalcScorePreview('${sc.schedule_id}')" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
                       </div>
                     ` : ''}
-                    <div>
-                      <label class="block text-xs text-slate-500 mb-1">อันดับที่ได้ (Rank)</label>
-                      <select data-slot="${slotIdx}" data-field="manual_rank" onchange="recalcScorePreview('${sc.schedule_id}')" class="score-input w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold bg-white">
-                        <option value="AUTO">คำนวณอัตโนมัติ</option>
-                        ${[1,2,3,4,5,6].map(r => `<option value="${r}" ${Number(saved.manual_rank) === r ? 'selected' : ''}>อันดับ ${r}</option>`).join('')}
-                      </select>
-                    </div>
                   </div>
                 </div>
               `;
@@ -1010,7 +1022,6 @@
         rule_config_json: '{}', trophy_points_json: '{}', weight_multiplier: 1
       };
       const ruleCfg = safeJson(sport.rule_config_json, {});
-      const trophyPts = safeJson(sport.trophy_points_json, {});
       const mult = Number(sport.weight_multiplier || 1);
       const isFinal = document.getElementById('isFinalRoundCheck')?.checked;
       const rawPIds = safeJson(sc.participants_json, []);
@@ -1036,47 +1047,78 @@
         return {
           slot: idx,
           color_id: colId,
-          main: Number(d.main_score || 0),
+          main: d.main_score !== '' && d.main_score !== undefined ? Number(d.main_score) : null,
           pen: Number(d.penalty || 0),
           manual_rank: d.manual_rank || 'AUTO',
+          outcome: d.match_outcome || 'AUTO',
           set_detail: d.set_detail || ''
         };
       });
 
       const isAsc = ruleCfg.sort_order === 'ASC';
-      items.sort((a, b) => {
+      const sortedByScore = [...items].sort((a, b) => {
         if (a.manual_rank !== 'AUTO' && b.manual_rank !== 'AUTO') return Number(a.manual_rank) - Number(b.manual_rank);
-        if (a.main !== b.main) return isAsc ? a.main - b.main : b.main - a.main;
+        const valA = a.main !== null ? a.main : (isAsc ? 999999 : -1);
+        const valB = b.main !== null ? b.main : (isAsc ? 999999 : -1);
+        if (valA !== valB) return isAsc ? valA - valB : valB - valA;
         return b.pen - a.pen;
       });
 
-      const isDraw = items.length === 2 && items[0].main === items[1].main && items[0].pen === items[1].pen && items[0].manual_rank === 'AUTO';
+      const allHaveScore = items.every(it => it.main !== null);
+      const topItem = sortedByScore[0];
+      const topScore = topItem ? topItem.main : null;
+
       const rankings = [];
       const trophyAwarded = {};
       const slotPoints = {};
 
-      items.forEach((it, idx) => {
-        const rank = it.manual_rank !== 'AUTO' ? Number(it.manual_rank) : (isDraw ? 1 : idx + 1);
+      sortedByScore.forEach((it, idx) => {
+        let finalOutcome = it.outcome;
         let pts = 0;
-        if (isFinal) {
-          pts = Number(trophyPts[String(rank)] || trophyPts['PARTICIPATE'] || 0) * mult;
-        } else if (items.length === 2) {
-          if (isDraw) pts = Number(trophyPts['DRAW'] || 0) * mult;
-          else pts = Number(rank === 1 ? (trophyPts['WIN'] || trophyPts['1'] || 0) : (trophyPts['LOSS'] || 0)) * mult;
+
+        // หากเลือกผล ชนะ / เสมอ / แพ้ ไว้ชัดเจน ให้ยึดค่านั้นทันที
+        if (finalOutcome === 'WIN') {
+          pts = 2 * mult;
+        } else if (finalOutcome === 'DRAW') {
+          pts = 1 * mult;
+        } else if (finalOutcome === 'LOSS') {
+          pts = 0;
         } else {
-          pts = Number(trophyPts[String(rank)] || 0) * mult;
+          // คำนวณอัตโนมัติ: ถ้ายังไม่ได้กรอกคะแนนเลย ให้เป็น 0
+          if (!allHaveScore) {
+            pts = 0;
+            finalOutcome = 'PENDING';
+          } else {
+            const tiedTopCount = sortedByScore.filter(x => x.main === topScore && x.pen === topItem.pen).length;
+            if (it.main === topScore && it.pen === topItem.pen) {
+              if (tiedTopCount > 1) {
+                pts = 1 * mult;
+                finalOutcome = 'DRAW';
+              } else {
+                pts = 2 * mult;
+                finalOutcome = 'WIN';
+              }
+            } else {
+              pts = 0;
+              finalOutcome = 'LOSS';
+            }
+          }
         }
 
+        const rank = it.manual_rank !== 'AUTO' ? Number(it.manual_rank) : (finalOutcome === 'WIN' ? 1 : (finalOutcome === 'DRAW' ? 1 : idx + 1));
         slotPoints[it.slot] = pts;
+
         if (it.color_id) {
           trophyAwarded[it.color_id] = pts;
           const penTxt = it.pen ? ` (จุดโทษ ${it.pen})` : '';
           const setTxt = it.set_detail ? ` [${it.set_detail}]` : '';
+          const outcomeLabel = finalOutcome === 'WIN' ? 'ชนะ' : (finalOutcome === 'DRAW' ? 'เสมอ' : (finalOutcome === 'LOSS' ? 'แพ้' : ''));
+          const scoreTxt = it.main !== null ? `${it.main} ${ruleCfg.unit || ''}` : '';
           rankings.push({
             color_id: it.color_id,
             rank: rank,
             is_final: isFinal,
-            score_display: `${it.main} ${ruleCfg.unit || ''}${penTxt}${setTxt}`
+            score_display: `${outcomeLabel}${scoreTxt ? (outcomeLabel ? ' • ' : '') + scoreTxt : ''}${penTxt}${setTxt}`
           });
         }
       });
